@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sieve — Email spam detection</title>
+  <meta name="description" content="Check whether an email reads like spam. Powered by a GRU classifier with 98.6% test accuracy.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#FAF9F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131312" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231B1A18'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='20' text-anchor='middle' fill='%23FAF9F7'%3ES%3C/text%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/script.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#emailInput">Skip to email input</a>
+
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="./">
+        <span class="brand__name">Sieve</span>
+        <span class="brand__divider" aria-hidden="true"></span>
+        <span class="brand__desc">Spam detection</span>
+      </a>
+
+      <button type="button" class="api-status" id="apiStatus" data-state="checking" title="Click to re-check">
+        <span class="api-status__dot" aria-hidden="true"></span>
+        <span class="api-status__label" id="apiStatusLabel" aria-live="polite">Checking API</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <section class="intro" aria-labelledby="introTitle">
+      <p class="eyebrow">GRU classifier<span class="eyebrow__sep" aria-hidden="true">/</span>98.6% test accuracy</p>
+      <h1 class="intro__title" id="introTitle">Check an email before you trust&nbsp;it.</h1>
+      <p class="intro__lede">Paste the subject and body of any message. The model estimates how likely it is to be spam and explains the result in plain English.</p>
+    </section>
+
+    <div class="workspace">
+      <div class="workspace__main">
+
+        <!-- Composer -->
+        <form class="card composer" id="composer" novalidate>
+          <div class="composer__head">
+            <label class="composer__label" for="emailInput">Email</label>
+            <div class="samples" role="group" aria-label="Load a sample email">
+              <span class="samples__label" aria-hidden="true">Try a sample</span>
+              <button type="button" class="chip" data-sample="scam">Prize scam</button>
+              <button type="button" class="chip" data-sample="phishing">Phishing</button>
+              <button type="button" class="chip" data-sample="meeting">Meeting</button>
+              <button type="button" class="chip" data-sample="invoice">Invoice</button>
+            </div>
+          </div>
+
+          <textarea
+            id="emailInput"
+            class="composer__input"
+            name="text"
+            rows="7"
+            placeholder="Paste an email here, including the subject line…"
+            aria-describedby="wordCount"
+            spellcheck="false"
+            autocomplete="off"></textarea>
+
+          <div class="composer__foot">
+            <p class="composer__count" id="wordCount">0 words</p>
+            <div class="composer__actions">
+              <span class="shortcut" aria-hidden="true">
+                <kbd id="shortcutMod">Ctrl</kbd><kbd>Enter</kbd>
+              </span>
+              <button type="button" class="btn btn--ghost" id="clearBtn" disabled>Clear</button>
+              <button type="submit" class="btn btn--primary" id="analyzeBtn" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>
+                <span class="spinner" aria-hidden="true"></span>
+                <span class="btn__label" id="analyzeLabel">Analyze</span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Result -->
+        <section class="card result" id="result" data-state="idle" aria-labelledby="resultHeading" aria-busy="false">
+          <h2 class="visually-hidden" id="resultHeading">Result</h2>
+
+          <!-- Idle -->
+          <div class="result__view" data-view="idle">
+            <p class="eyebrow">Result</p>
+            <p class="result__title">Your verdict will appear here.</p>
+            <p class="result__body">The model returns a spam probability from 0 to 100%. Anything above the 50% threshold is labelled spam.</p>
+            <div class="meter meter--ghost" aria-hidden="true">
+              <div class="meter__bar">
+                <div class="meter__track"></div>
+                <div class="meter__marker"></div>
+              </div>
+              <div class="meter__scale"><span>0</span><span class="meter__mid">50 threshold</span><span>100</span></div>
+            </div>
+          </div>
+
+          <!-- Loading -->
+          <div class="result__view" data-view="loading" hidden>
+            <p class="eyebrow eyebrow--with-icon"><span class="spinner spinner--inline" aria-hidden="true"></span>Analyzing</p>
+            <div class="verdict">
+              <div class="verdict__main"><div class="skeleton skeleton--verdict"></div></div>
+              <div class="verdict__prob"><div class="skeleton skeleton--number"></div></div>
+            </div>
+            <div class="meter meter--loading" aria-hidden="true">
+              <div class="meter__bar">
+                <div class="meter__track"><div class="meter__scan"></div></div>
+                <div class="meter__marker"></div>
+              </div>
+              <div class="meter__scale"><span>0</span><span class="meter__mid">50 threshold</span><span>100</span></div>
+            </div>
+            <p class="result__hint" id="slowHint" hidden>Still working. The first request can take longer while the model warms up.</p>
+          </div>
+
+          <!-- Success -->
+          <div class="result__view" data-view="success" hidden>
+            <p class="result__stale" id="staleNote" hidden>
+              <span>The email has changed since this check.</span>
+              <button type="button" class="link-btn" data-action="analyze">Analyze again</button>
+            </p>
+
+            <div class="verdict">
+              <div class="verdict__main">
+                <p class="eyebrow">Verdict</p>
+                <p class="verdict__label" id="verdictLabel">—</p>
+              </div>
+              <div class="verdict__prob">
+                <p class="eyebrow">Spam probability</p>
+                <p class="verdict__number"><span id="probNumber">0</span><span class="verdict__unit">%</span></p>
+              </div>
+            </div>
+
+            <div class="meter" id="meter" role="meter" aria-label="Spam probability" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="meter__bar">
+                <div class="meter__track"><div class="meter__fill" id="meterFill"></div></div>
+                <div class="meter__marker"></div>
+              </div>
+              <div class="meter__scale" aria-hidden="true"><span>0</span><span class="meter__mid">50 threshold</span><span>100</span></div>
+            </div>
+
+            <p class="result__explanation" id="explanation"></p>
+
+            <dl class="result__meta">
+              <div><dt>Model label</dt><dd id="metaLabel">—</dd></div>
+              <div><dt>Raw score</dt><dd id="metaRaw">—</dd></div>
+              <div><dt>Words</dt><dd id="metaWords">—</dd></div>
+              <div><dt>Response</dt><dd id="metaTime">—</dd></div>
+            </dl>
+          </div>
+
+          <!-- Error -->
+          <div class="result__view" data-view="error" hidden>
+            <p class="eyebrow eyebrow--alert" id="errorEyebrow">Error</p>
+            <p class="result__title" id="errorTitle"></p>
+            <p class="result__body" id="errorBody"></p>
+            <p class="result__detail" id="errorDetail" hidden></p>
+            <pre class="code" id="errorCode" hidden><code></code></pre>
+            <div class="result__actions">
+              <button type="button" class="btn btn--secondary" data-action="retry" id="retryBtn">Try again</button>
+              <button type="button" class="btn btn--ghost" data-action="edit">Edit email</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- History -->
+      <aside class="card history" aria-labelledby="historyTitle">
+        <div class="history__head">
+          <h2 class="history__title" id="historyTitle">History</h2>
+          <span class="history__count" id="historyCount" aria-label="0 checks">0</span>
+          <button type="button" class="btn btn--ghost btn--sm" id="clearHistoryBtn" disabled>Clear</button>
+        </div>
+        <p class="history__empty" id="historyEmpty">Checks you run this session appear here. Select one to load it back into the editor.</p>
+        <ol class="history__list" id="historyList" hidden></ol>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <p>Predictions are probabilistic. Treat them as a second opinion, not a guarantee.</p>
+      <p class="site-footer__api"><code id="endpointLabel"></code></p>
+    </div>
+  </footer>
+
+  <div class="visually-hidden" role="status" aria-live="polite" id="announcer"></div>
+</body>
+</html>

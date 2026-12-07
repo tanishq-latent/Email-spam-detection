@@ -1,0 +1,23 @@
+ou are a senior product designer and front-end engineer. Build a sophisticated, professional web UI for my email spam detection API.
+
+API (don't change it):
+- POST http://127.0.0.1:8000/predict with body { "text": "<email>" }
+- 200 response: { "label": "Spam" | "Ham", "Spam_probability": 0.97 }
+- 400 response: { "detail": "No known words in this email" }
+- The model is a GRU with 98.6% accuracy.
+
+Files: three separate files, index.html, style.css and script.js. Use vanilla JavaScript with no frameworks and no build step. Put API_BASE_URL in a constant at the top of script.js and the design tokens in CSS variables.
+
+Design: classic, calm, editorial (think Linear, Stripe, Vercel). Near-monochrome: an off-white background, near-black text, warm greys and one muted accent colour. Use a refined serif for headings, a clean sans for UI text and monospace for numbers. Generous whitespace, hairline borders, small corner radii. No gradients, glassmorphism, neon, emojis, sparkles or bouncy animations.
+
+Features:
+- A header with the product name and an API online/offline status dot.
+- A large textarea that grows as you type, with a word count, a Clear button, an Analyze button and a Cmd/Ctrl+Enter shortcut.
+- Sample email chips (a scam, phishing, a meeting, an invoice) so first-time visitors can try it instantly.
+- A result panel with the verdict in large serif type, an animated probability meter with a marker at 50%, a number that counts up, and a one-line plain-English explanation.
+- Session history of past checks; clicking one loads it back into the textarea.
+- Designed states for loading, the 400 error, the API being offline, and timeouts (15s).
+- Subtle motion only (150–250ms), with support for prefers-reduced-motion.
+- Accessible, responsive from 375px to 1440px, and a dark mode that follows the system setting.
+
+Before finishing, review it like a demanding design lead: alignment, spacing, hierarchy and every state. It should feel calm, precise and trustworthy.
